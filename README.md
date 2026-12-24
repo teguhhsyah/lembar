@@ -21,6 +21,7 @@ lembar build notes --out public
 - Every `.md` file becomes an `.html` page; other files are copied as they are.
 - Names starting with `_` or `.` are skipped.
 - Links to local `.md` files point to the matching `.html`.
+- Every heading gets an anchor, so `page.md#my-section` jumps to `## My section`.
 - The page title comes from `title:` in a front matter block, else the first `# heading`, else the file name.
 - Without an `index.md`, a list of all pages is generated.
 - Put a `_layout.html` in the source folder to use your own design. It receives
@@ -33,7 +34,6 @@ lembar build notes --out public
 
 ## Limitations
 
-- Headings get no automatic anchors, so `page.md#section` links open the page without jumping.
 - Front matter only reads `title:`.
 - The whole site is rebuilt on every change.
 - Raw HTML in Markdown is passed through, so only build content you trust.

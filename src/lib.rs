@@ -2,7 +2,7 @@
 
 pub mod serve;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -22,16 +22,44 @@ const DEFAULT_LAYOUT: &str = r#"<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title }}</title>
 <style>
-:root { color-scheme: light dark; }
-body { font: 17px/1.65 system-ui, sans-serif; max-width: 44rem; margin: 0 auto; padding: 1.5rem; }
-img { max-width: 100%; }
-pre { overflow-x: auto; padding: 1rem; border: 1px solid #8884; border-radius: 6px; }
-table { border-collapse: collapse; }
-th, td { border: 1px solid #8886; padding: .3rem .6rem; }
+:root {
+  color-scheme: light dark;
+  --bg: #fbfaf7; --text: #26241f; --muted: #6f6a60; --line: #e5e1d8;
+  --soft: #f1eee6; --accent: #a4481f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #171614; --text: #e8e4da; --muted: #9d978a; --line: #34312b;
+    --soft: #22201c; --accent: #e8905f;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto; max-width: 44rem; padding: 0 1.25rem 4rem;
+  background: var(--bg); color: var(--text);
+  font: 1.075rem/1.7 system-ui, -apple-system, "Segoe UI", sans-serif;
+  overflow-wrap: break-word;
+}
+nav { padding: 1.25rem 0; margin-bottom: 2rem; border-bottom: 1px solid var(--line); }
+nav a { color: var(--muted); font-size: .9rem; text-decoration: none; }
+nav a:hover { color: var(--accent); }
+h1, h2, h3, h4 { font-family: Georgia, "Times New Roman", serif; line-height: 1.25; margin: 2em 0 .6em; }
+h1 { font-size: 2.2rem; margin-top: 0; }
+h2 { font-size: 1.5rem; padding-bottom: .3rem; border-bottom: 1px solid var(--line); }
+a { color: var(--accent); text-underline-offset: .18em; }
+img { max-width: 100%; height: auto; border-radius: 8px; }
+code { font-family: ui-monospace, Consolas, monospace; font-size: .9em; background: var(--soft); padding: .15em .35em; border-radius: 4px; }
+pre { overflow-x: auto; padding: 1rem 1.2rem; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; line-height: 1.5; }
+pre code { background: none; padding: 0; }
+blockquote { margin: 1.5rem 0; padding: .1rem 1.2rem; border-left: 3px solid var(--accent); color: var(--muted); }
+table { display: block; overflow-x: auto; border-collapse: collapse; margin: 1.5rem 0; }
+th, td { padding: .5rem .9rem; border-bottom: 1px solid var(--line); text-align: left; }
+th { background: var(--soft); }
+hr { border: 0; border-top: 1px solid var(--line); margin: 2.5rem 0; }
 </style>
 </head>
 <body>
-<nav><a href="{{ root }}index.html">Home</a></nav>
+<nav><a href="{{ root }}index.html">&larr; Home</a></nav>
 <main>
 {{ content }}</main>
 </body>
@@ -203,33 +231,72 @@ fn markdown(text: &str) -> (Option<String>, String) {
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let mut events: Vec<Event> = Parser::new_ext(body, options).collect();
 
-    let mut heading: Option<String> = None;
     for event in &mut events {
-        match event {
-            Event::Start(Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. }) => {
-                if let Some(new) = html_link(dest_url) {
-                    *dest_url = CowStr::from(new);
-                }
-            }
-            Event::Start(Tag::Heading {
-                level: HeadingLevel::H1,
-                ..
-            }) if title.is_none() => heading = Some(String::new()),
-            Event::Text(t) | Event::Code(t) => {
-                if let Some(h) = &mut heading {
-                    h.push_str(t);
-                }
-            }
-            Event::End(TagEnd::Heading(HeadingLevel::H1)) => {
-                title = title.or(heading.take().filter(|h| !h.is_empty()));
-            }
-            _ => {}
+        if let Event::Start(Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. }) = event
+            && let Some(new) = html_link(dest_url)
+        {
+            *dest_url = CowStr::from(new);
         }
     }
+    let first_h1 = add_heading_ids(&mut events);
+    title = title.or(first_h1);
 
     let mut out = String::new();
     html::push_html(&mut out, events.into_iter());
     (title, out)
+}
+
+/// Memberi setiap judul bagian sebuah `id`, dan mengembalikan teks `#` pertama.
+fn add_heading_ids(events: &mut [Event]) -> Option<String> {
+    let mut used = HashSet::new();
+    let mut first_h1 = None;
+    for i in 0..events.len() {
+        if !matches!(events[i], Event::Start(Tag::Heading { .. })) {
+            continue;
+        }
+        let text: String = events[i + 1..]
+            .iter()
+            .take_while(|e| !matches!(e, Event::End(TagEnd::Heading(_))))
+            .filter_map(|e| match e {
+                Event::Text(t) | Event::Code(t) => Some(t.as_ref()),
+                _ => None,
+            })
+            .collect();
+
+        let base = slug(&text);
+        let mut candidate = base.clone();
+        let mut n = 0;
+        while !used.insert(candidate.clone()) {
+            n += 1;
+            candidate = format!("{base}-{n}");
+        }
+        if let Event::Start(Tag::Heading { level, id, .. }) = &mut events[i] {
+            *id = Some(candidate.into());
+            if *level == HeadingLevel::H1 && first_h1.is_none() && !text.is_empty() {
+                first_h1 = Some(text);
+            }
+        }
+    }
+    first_h1
+}
+
+/// "Cara Pakai!" menjadi "cara-pakai", seperti jangkar di GitHub.
+fn slug(text: &str) -> String {
+    let slug: String = text
+        .trim()
+        .to_lowercase()
+        .chars()
+        .filter_map(|c| match c {
+            ' ' => Some('-'),
+            '-' | '_' => Some(c),
+            c => c.is_alphanumeric().then_some(c),
+        })
+        .collect();
+    if slug.is_empty() {
+        "section".into()
+    } else {
+        slug
+    }
 }
 
 /// Memisahkan blok `---` di awal berkas; hanya `title:` yang dibaca.

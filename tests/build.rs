@@ -46,6 +46,19 @@ fn judul_dari_front_matter_dan_tidak_ikut_tampil() {
 }
 
 #[test]
+fn judul_bagian_punya_jangkar_yang_unik() {
+    let (_t, src, out) = situs(&[(
+        "a.md",
+        "## Cara Pakai!\n\n## Cara Pakai\n\n### Apa *itu* `lembar`?\n\n## ???\n",
+    )]);
+    build(&src, &out).unwrap();
+    let html = read(&out, "a.html");
+    for id in ["cara-pakai", "cara-pakai-1", "apa-itu-lembar", "section"] {
+        assert!(html.contains(&format!("id=\"{id}\"")), "{id}: {html}");
+    }
+}
+
+#[test]
 fn judul_di_escape() {
     let (_t, src, out) = situs(&[("a.md", "---\ntitle: <script>x</script>\n---\nIsi.\n")]);
     build(&src, &out).unwrap();
@@ -93,7 +106,7 @@ fn indeks_dibuat_jika_tidak_ada() {
 fn indeks_buatan_sendiri_tidak_ditimpa() {
     let (_t, src, out) = situs(&[("index.md", "# Beranda Saya")]);
     build(&src, &out).unwrap();
-    assert!(read(&out, "index.html").contains("<h1>Beranda Saya</h1>"));
+    assert!(read(&out, "index.html").contains(r#"<h1 id="beranda-saya">Beranda Saya</h1>"#));
 }
 
 #[test]
@@ -103,7 +116,10 @@ fn layout_sendiri_dipakai() {
         ("_layout.html", "[{{ title }}|{{ root }}|{{ content }}]"),
     ]);
     build(&src, &out).unwrap();
-    assert_eq!(read(&out, "sub/a.html").trim(), "[T|../|<h1>T</h1>\n]");
+    assert_eq!(
+        read(&out, "sub/a.html").trim(),
+        "[T|../|<h1 id=\"t\">T</h1>\n]"
+    );
 }
 
 #[test]
