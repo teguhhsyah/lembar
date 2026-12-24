@@ -1,0 +1,36 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  TARGET: x86_64-pc-windows-msvc
+  # Runtime C++ disertakan, supaya .exe jalan tanpa memasang apa pun.
+  RUSTFLAGS: -C target-feature=+crt-static
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --locked --target "$TARGET"
+      - run: cargo build --release --locked --target "$TARGET"
+      - name: Package
+        run: |
+          name="lembar-$GITHUB_REF_NAME-$TARGET.zip"
+          mkdir package
+          cp "target/$TARGET/release/lembar.exe" LICENSE README.md README.id.md package/
+          cp -r contoh package/contoh
+          (cd package && 7z a "../$name" .)
+          sha256sum "$name" > "$name.sha256"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" lembar-*.zip lembar-*.zip.sha256 --verify-tag --generate-notes

@@ -4,11 +4,17 @@
 
 Generator website statis kecil: folder berisi Markdown masuk, website jadi keluar. Ditulis dengan Rust.
 
+## Pasang
+
+Unduh `.zip` dari halaman **Releases**, ekstrak, lalu jalankan `lembar.exe` dari terminal.
+Berkasnya belum ditandatangani, jadi Windows mungkin memunculkan peringatan.
+Atau bangun sendiri (butuh Rust): `cargo install --path .`
+
+Dikembangkan dan diuji di Windows.
+
 ## Pakai
 
 ```sh
-cargo install --path .
-
 lembar serve contoh        # pratinjau di http://127.0.0.1:3000/, segar sendiri saat disimpan
 lembar build contoh        # tulis website ke contoh/_site
 lembar build catatan --out public

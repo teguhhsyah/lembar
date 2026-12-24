@@ -4,11 +4,17 @@
 
 A tiny static site generator: a folder of Markdown files in, a website out. Written in Rust.
 
+## Install
+
+Download the `.zip` from the **Releases** page, extract it, and run `lembar.exe` from a terminal.
+The file is not code-signed, so Windows may show a warning.
+Or build it yourself (needs Rust): `cargo install --path .`
+
+Developed and tested on Windows.
+
 ## Usage
 
 ```sh
-cargo install --path .
-
 lembar serve contoh        # preview at http://127.0.0.1:3000/, reloads on save
 lembar build contoh        # write the website to contoh/_site
 lembar build notes --out public
